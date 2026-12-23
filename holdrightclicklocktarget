@@ -1,0 +1,91 @@
+
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+
+local Smoothness = 0.05
+local MaxDistance = 1000
+
+local Target = nil
+local IsLocked = false
+
+local function GetClosestPlayer()
+    local ClosestPlayer = nil
+    local ShortestDistance = math.huge
+
+    for _, Player in ipairs(Players:GetPlayers()) do
+        if Player ~= LocalPlayer then
+            local Character = Player.Character
+            local Root = Character and Character:FindFirstChild("HumanoidRootPart")
+            local Humanoid = Character and Character:FindFirstChild("Humanoid")
+
+            if Root and Humanoid and Humanoid.Health > 0 then
+                local Position, Visible =
+                    Camera:WorldToViewportPoint(Root.Position)
+
+                if Visible then
+                    local Center = Camera.ViewportSize / 2
+                    local Distance = (
+                        Vector2.new(Position.X, Position.Y) - Center
+                    ).Magnitude
+
+                    if Distance < ShortestDistance
+                        and Distance < MaxDistance then
+
+                        ShortestDistance = Distance
+                        ClosestPlayer = Player
+                    end
+                end
+            end
+        end
+    end
+
+    return ClosestPlayer
+end
+
+UserInputService.InputBegan:Connect(function(Input, Processed)
+    if Processed then return end
+
+    if Input.UserInputType == Enum.UserInputType.MouseButton2 then
+        Target = GetClosestPlayer()
+        IsLocked = Target ~= nil
+    end
+end)
+
+UserInputService.InputEnded:Connect(function(Input)
+    if Input.UserInputType == Enum.UserInputType.MouseButton2 then
+        IsLocked = false
+        Target = nil
+    end
+end)
+
+RunService:BindToRenderStep(
+    "PlayerLock",
+    Enum.RenderPriority.Camera.Value + 1,
+    function(DeltaTime)
+        if not IsLocked or not Target then return end
+
+        local Character = Target.Character
+        local Root = Character and Character:FindFirstChild("HumanoidRootPart")
+        local Humanoid = Character and Character:FindFirstChild("Humanoid")
+
+        if not Root or not Humanoid or Humanoid.Health <= 0 then
+            IsLocked = false
+            Target = nil
+            return
+        end
+
+        local CameraPosition = Camera.CFrame.Position
+        local TargetCFrame = CFrame.lookAt(
+            CameraPosition,
+            Root.Position
+        )
+
+        local Alpha = 1 - math.exp(-Smoothness * DeltaTime * 60)
+
+        Camera.CFrame = Camera.CFrame:Lerp(TargetCFrame, Alpha)
+    end
+)
